@@ -1,6 +1,6 @@
 import './style.css'
 import { SUBJECTS, type Question, type Subject } from './data/questions.ts'
-import { loadAnatomySubjects } from './utils/questionLoader.ts'
+import { loadExamSubjects } from './utils/questionLoader.ts'
 
 type PageMode = 'home' | 'quiz' | 'result' | 'read'
 
@@ -163,7 +163,7 @@ function getChapterRanges(
 }
 
 function usesChapterQuiz(subject: Subject): boolean {
-  return subject.id === 'anatomy-exam2'
+  return subject.questions.some((question) => Boolean(question.chapter))
 }
 
 function startReadMode(subjectId: string): void {
@@ -174,10 +174,17 @@ function startReadMode(subjectId: string): void {
   render()
 }
 
+function isTrueFalse(question: Question): boolean {
+  return question.options.length === 2 && question.options[0] === '○' && question.options[1] === '╳'
+}
+
 function startRandom50(subjectId: string): void {
   const subject = subjects.find((item) => item.id === subjectId)
   if (!subject) return
-  const sampled = shuffle(subject.questions).slice(0, Math.min(50, subject.questions.length))
+  const trueFalse = shuffle(subject.questions.filter(isTrueFalse)).slice(0, 20)
+  const multipleChoice = shuffle(subject.questions.filter((question) => !isTrueFalse(question))).slice(0, 30)
+  const sampled = [...trueFalse, ...multipleChoice]
+  if (sampled.length === 0) return
   startQuizWithQuestions(subjectId, sampled, `${subject.label} - 隨機 50 題`)
 }
 
@@ -271,7 +278,7 @@ function renderHome(): string {
     <main class="container">
       <header class="hero">
         <h1>複習網站</h1>
-        <p>選擇考試範圍後可題庫閱讀、隨機 50 題；第一次範圍為四等分測驗，第二次範圍為章節測驗（題號為該範圍內 Q1 起算）。</p>
+        <p>依四個章節練習。可題庫閱讀、隨機 50 題（是非 20 題、選擇 30 題），或進入單一章節依序作答。是非題請選 ○ 或 ╳。</p>
       </header>
       <section class="card-list">
         ${subjects.map((subject) => {
@@ -283,7 +290,7 @@ function renderHome(): string {
               <p>共 ${subject.questions.length} 題</p>
               ${
                 empty
-                  ? '<p class="subtle">題庫尚無題目，請匯入題目到 public/data/anatomy-exam2.json</p>'
+                  ? '<p class="subtle">題庫尚無題目。</p>'
                   : `
               <div class="actions">
                 <button class="btn ghost" data-action="read" data-subject="${subject.id}">題庫閱讀</button>
@@ -329,7 +336,8 @@ function renderRead(): string {
                   )
                   .join('')}
               </ul>
-              <p class="hint">答案：${String.fromCharCode(65 + q.correctIndex)}</p>
+              <p class="hint">答案：${String.fromCharCode(65 + q.correctIndex)}. ${q.options[q.correctIndex]}</p>
+              ${q.explanation ? `<p class="hint">${q.explanation}</p>` : ''}
             </article>
           `,
           )
@@ -415,7 +423,7 @@ function renderResult(): string {
                     : q.options[state.answers[q.id]]
                 }</p>
                 <p>正確答案：${q.options[q.correctIndex]}</p>
-                <p class="hint">${q.explanation}</p>
+                ${q.explanation ? `<p class="hint">${q.explanation}</p>` : ''}
               </article>
             `,
             )
@@ -499,8 +507,7 @@ function render(): void {
 
 async function init(): Promise<void> {
   try {
-    const anatomySubjects = await loadAnatomySubjects()
-    subjects = subjects.filter((item) => !item.id.startsWith('anatomy-')).concat(anatomySubjects)
+    subjects = await loadExamSubjects()
   } catch (error) {
     subjectLoadError = error instanceof Error ? error.message : '未知錯誤'
   } finally {

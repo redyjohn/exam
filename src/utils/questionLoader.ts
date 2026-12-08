@@ -7,6 +7,9 @@ type RawQuestion = {
   question: string
   options: Partial<Record<Letter, string>>
   answer: Letter
+  chapter?: string
+  title?: string
+  explanation?: string
 }
 
 type RawEvenQuestion = {
@@ -31,7 +34,10 @@ type RawQuestionWithMeta = RawQuestion & {
 
 function normalizeRawQuestions(bank: RawBank): RawQuestionWithMeta[] {
   if (bank.questions?.length) {
-    return bank.questions
+    return bank.questions.map((item) => ({
+      ...item,
+      chapterTitle: item.title,
+    }))
   }
 
   const imported = [...(bank.even_questions ?? []), ...(bank.odd_questions ?? [])]
@@ -79,7 +85,7 @@ function toQuestion(raw: RawQuestionWithMeta, idPrefix: string): Question {
     prompt: raw.question,
     options,
     correctIndex,
-    explanation: '題庫匯入題目。',
+    explanation: raw.explanation?.trim() ?? '',
     chapter: raw.chapter,
     chapterTitle: raw.chapterTitle,
   }
@@ -102,7 +108,7 @@ function sortByBankId(questions: Question[]): Question[] {
   })
 }
 
-export async function loadAnatomySubjects(): Promise<Subject[]> {
+export async function loadExamSubjects(): Promise<Subject[]> {
   const scopesFile = await fetchJson<ExamScopesFile>('data/exam-scopes.json')
 
   const subjects = await Promise.all(
@@ -113,8 +119,8 @@ export async function loadAnatomySubjects(): Promise<Subject[]> {
       )
 
       return {
-        id: `anatomy-${scope.id}`,
-        label: `解剖與組織學 · ${scope.label}`,
+        id: scope.id,
+        label: scope.label,
         questions,
       }
     }),
